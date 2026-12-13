@@ -9,6 +9,14 @@ from datetime import datetime
 from html import escape
 from typing import Any
 
+# Windows cp949 콘솔에서 FinanceDataReader 등이 한글·특수문자를 print할 때
+# UnicodeEncodeError로 죽지 않도록 표준 출력을 UTF-8로 맞춘다 (PYTHONUTF8 불필요).
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 try:
     from dotenv import load_dotenv
 

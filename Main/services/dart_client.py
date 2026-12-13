@@ -60,6 +60,7 @@ class DartClient:
         ).strip()
         self._timeout = timeout
         self._corp_codes: dict[str, str] | None = None
+        self._english_names: dict[str, str] = {}
         self._base_url = "https://opendart.fss.or.kr/api"
 
     @property
@@ -92,6 +93,31 @@ class DartClient:
             financial_source=financial_source,
             disclosure_source="DART recent disclosures",
         )
+
+    def get_english_name(self, ticker_code: str) -> str:
+        """DART 기업개황(company.json)의 영문 회사명(corp_name_eng). 실패하면 빈 문자열."""
+        corp_code = self.get_corp_code(ticker_code)
+        if not corp_code:
+            return ""
+        if corp_code in self._english_names:
+            return self._english_names[corp_code]
+        try:
+            response = requests.get(
+                f"{self._base_url}/company.json",
+                params={"crtfc_key": self._api_key, "corp_code": corp_code},
+                timeout=self._timeout,
+            )
+            response.raise_for_status()
+            payload = response.json()
+        except Exception as exc:
+            logger.warning("[DART] company.json failed for %s: %s", corp_code, exc)
+            return ""
+        if payload.get("status") != "000":
+            logger.warning("[DART] company.json status %s for %s", payload.get("status"), corp_code)
+            return ""
+        name = str(payload.get("corp_name_eng") or "").strip()
+        self._english_names[corp_code] = name
+        return name
 
     def get_corp_code(self, ticker_code: str) -> str | None:
         if not self.available:
