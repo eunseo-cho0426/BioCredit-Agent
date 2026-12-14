@@ -61,6 +61,7 @@ class ReportWriterAgent:
         supervisory_reason = svr.special_case_reason if svr else ""
         is_error           = svr.is_error        if svr else False
         llm_called         = svr.llm_called      if svr else False
+        special_flags      = list(svr.flags)     if svr else []
 
         # ── 재시작 이력 추출 ──────────────────────
         restart_history = [e for e in state.errors if "재시작" in e]
@@ -84,6 +85,7 @@ class ReportWriterAgent:
             "adjusted_grade":     adjusted_grade,
             "supervisory_reason": supervisory_reason,
             "llm_called":         llm_called,
+            "special_flags":      special_flags,
             "is_error":           is_error,
             "decision":           decision,
             "decision_reason":    decision_reason,
@@ -179,6 +181,16 @@ class ReportWriterAgent:
         )
         decision_str = DECISION_LABEL[decision]
 
+        # 특이사항 검토: LLM 재검토뿐 아니라 규칙 처리(disclosure_high_risk, short_cash_runway 등)도 '있음'
+        special_flags = data.get("special_flags") or []
+        flags_str = ", ".join(special_flags)
+        if llm_called:
+            special_str = f"있음 (LLM 재검토: {flags_str})" if flags_str else "있음 (LLM 재검토)"
+        elif special_flags:
+            special_str = f"있음 (규칙 처리: {flags_str})"
+        else:
+            special_str = "없음"
+
         # 등급 조정 여부
         if original_grade and adjusted_grade and original_grade != adjusted_grade:
             grade_change_str = f"{original_grade} → {adjusted_grade} (조정됨)"
@@ -210,7 +222,7 @@ class ReportWriterAgent:
             f"바이오 리스크   : {', '.join(domain_risks) if domain_risks else '없음'}\n"
             f"바이오 요약     : {bio_summary or '없음'}\n"
             f"공시 리스크     : {disc_str}\n"
-            f"특이사항 검토   : {'있음' if llm_called else '없음'}\n"
+            f"특이사항 검토   : {special_str}\n"
             f"특이사항 사유   : {supervisory_reason or '해당 없음'}\n"
             f"재시작 이력     : {restart_str}\n"
             f"오류 여부       : {error_str}\n"
