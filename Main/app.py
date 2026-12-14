@@ -169,6 +169,9 @@ def supervisory_node(state: dict) -> dict:
         "disclosure_data_missing": bool(s.disclosure_result and s.disclosure_result.lookup_failed),
         "disclosure_risk_level": disc_level,
         "disclosure_high_titles": _high_risk_disclosure_titles(s),
+        "cash_runway_status": s.company_data.financial.runway_status.value,
+        "cash_runway_months": s.company_data.financial.cash_runway_months,
+        "operating_cash_flow": s.company_data.financial.operating_cash_flow,
         # neg_high에는 강한 부정 키워드만, 중간 부정은 neg_mid로 분리해서 전달
         "news_detail": {
             "neg_high": s.news_result.negative_high_keywords if s.news_result else [],

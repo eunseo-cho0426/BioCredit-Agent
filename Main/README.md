@@ -111,6 +111,9 @@
 ### Supervisory Review Agent
 
 - 대상: B·C 등급 (A 등급은 공시 조회 실패 시에만 전문가 검토)
+- 규칙 처리 (A·B·C 모두, LLM 없이 전문가 검토, 둘 다 걸리면 사유 모두 표시. D·E는 그대로 부결)
+  - `disclosure_high_risk`: 공시 리스크 HIGH (불성실공시법인 지정 등)
+  - `short_cash_runway`: 영업현금흐름 적자이고 Cash Runway 6개월 미만 (Financial Agent의 'Cash Runway 위험' 기준과 동일)
 - 특이 케이스 감지 (규칙 기반)
   - 데이터 누락: 뉴스·바이오·공시
   - 점수 모순: 재무↔뉴스, 바이오↔재무 차이 30점 이상

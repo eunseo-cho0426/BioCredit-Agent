@@ -1,6 +1,7 @@
 """SupervisoryReviewAgent — B/C 등급 재평가 에이전트.
 
 흐름:
+  0. 규칙 처리 (A·B·C, LLM 없이 전문가 검토) — 공시 리스크 HIGH, Cash Runway 6개월 미만
   1. 등급 확인 — B 또는 C가 아니면 패스
   2. 규칙 기반 special_case 감지
   3. special_case 없으면
@@ -57,6 +58,25 @@ FATAL_SCORE_THRESHOLD = 30
 
 # LLM 허용 범위 밖 등급 반환 시 최대 재시도 횟수
 MAX_RETRY = 2
+
+# Cash Runway가 이 개월 수 미만(BURN)이면 A·B·C 모두 전문가 검토
+# (Financial Agent의 'Cash Runway 위험' 기준과 동일)
+SHORT_RUNWAY_MONTHS = 6.0
+
+
+def _short_runway_reason(state: dict) -> Optional[str]:
+    """BURN 상태이고 Cash Runway가 SHORT_RUNWAY_MONTHS 미만이면 사유 문자열, 아니면 None."""
+    if state.get("cash_runway_status") != "BURN":
+        return None
+    months = state.get("cash_runway_months")
+    if months is None or months >= SHORT_RUNWAY_MONTHS:
+        return None
+    ocf = state.get("operating_cash_flow")
+    ocf_text = ""
+    if ocf is not None:
+        sign = "−" if ocf < 0 else ""
+        ocf_text = f" (영업현금흐름 {sign}{abs(ocf):,.0f}억원)"
+    return f"Cash Runway {months:.1f}개월{ocf_text} — 현금 소진 임박으로 전문가 검토"
 
 
 # ──────────────────────────────────────────────
@@ -306,25 +326,38 @@ def supervisory_review_node(state: dict) -> dict:
     company_name   = state.get("company_name", "")
     errors         = list(state.get("errors", []))
 
-    # ── 공시 리스크 HIGH → A·B·C 모두 LLM 없이 전문가 검토 (D·E는 아래에서 그대로 부결) ──
-    if current_grade in ("A", "B", "C") and state.get("disclosure_risk_level") == "HIGH":
-        titles = state.get("disclosure_high_titles") or []
-        reason = (
-            "공시 리스크 HIGH — 중대 공시 감지: " + ", ".join(titles)
-            if titles else "공시 리스크 HIGH — 중대 공시 감지"
-        ) + " → LLM 판단 없이 전문가 검토로 전달"
-        logger.info("[Supervisory] %s — %s등급, %s", company_name, current_grade, reason)
-        return {
-            "supervisory_result": {
-                "original_grade": current_grade,
-                "special_cases":  ["disclosure_high_risk"],
-                "llm_called":     False,
-                "adjusted_grade": current_grade,
-                "reason":         reason,
-            },
-            "needs_human_review": True,
-            "errors": errors,
-        }
+    # ── 규칙 처리 → A·B·C 모두 LLM 없이 전문가 검토 (D·E는 아래에서 그대로 부결) ──
+    #    - 공시 리스크 HIGH (disclosure_high_risk)
+    #    - Cash Runway 6개월 미만 (short_cash_runway)
+    #    둘 다 걸리면 두 사유를 모두 남긴다.
+    if current_grade in ("A", "B", "C"):
+        rule_cases: List[str] = []
+        rule_reasons: List[str] = []
+        if state.get("disclosure_risk_level") == "HIGH":
+            titles = state.get("disclosure_high_titles") or []
+            rule_cases.append("disclosure_high_risk")
+            rule_reasons.append((
+                "공시 리스크 HIGH — 중대 공시 감지: " + ", ".join(titles)
+                if titles else "공시 리스크 HIGH — 중대 공시 감지"
+            ) + " → LLM 판단 없이 전문가 검토로 전달")
+        runway_reason = _short_runway_reason(state)
+        if runway_reason:
+            rule_cases.append("short_cash_runway")
+            rule_reasons.append(runway_reason)
+        if rule_cases:
+            reason = " / ".join(rule_reasons)
+            logger.info("[Supervisory] %s — %s등급, %s", company_name, current_grade, reason)
+            return {
+                "supervisory_result": {
+                    "original_grade": current_grade,
+                    "special_cases":  rule_cases,
+                    "llm_called":     False,
+                    "adjusted_grade": current_grade,
+                    "reason":         reason,
+                },
+                "needs_human_review": True,
+                "errors": errors,
+            }
 
     # ── A등급인데 공시 조회 실패 → 숨은 공시 리스크를 확인할 수 없으므로 전문가 검토 ──
     #    (D/E는 공시 리스크가 더 있어도 부결 결론이 바뀌지 않으므로 그대로 둔다)
