@@ -5,6 +5,7 @@ import logging
 from data.company_aliases import aliases_for_company
 from models.schemas import BioAgentState, BioDomainResult
 from services.clinical_trials_client import STAGE_RANK, ClinicalTrialSummary, get_clinical_trials_client
+from services.dart_client import get_dart_client
 from services.patent_client import PatentSummary, get_patent_client
 
 logger = logging.getLogger(__name__)
@@ -27,7 +28,12 @@ class BioDomainAgent:
         company_name = company.company_name
         fallback = company.bio_domain
         domain_risks: list[str] = []
-        aliases = aliases_for_company(company_name)
+        english_name = ""
+        try:
+            english_name = get_dart_client().get_english_name(company.ticker_code)
+        except Exception as exc:
+            logger.warning("[BioDomainAgent] %s english name lookup failed: %s", company_name, exc)
+        aliases = aliases_for_company(company_name, english_name=english_name)
 
         clinical = get_clinical_trials_client().search_company(company_name, aliases=aliases)
         patent = get_patent_client().search_company(company_name, aliases=aliases)

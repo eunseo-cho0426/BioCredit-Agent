@@ -22,10 +22,23 @@ BIO_COMPANY_ALIASES: dict[str, list[str]] = {
     "코오롱티슈진": ["Kolon TissueGene", "Invossa"],
     "셀트리온제약": ["Celltrion Pharm", "Celltrion"],
     "동국제약": ["DongKook Pharmaceutical", "DK Pharm"],
+    # ClinicalTrials.gov sponsor: "Voronoi, Inc" (VRN101099, VRN110755)
+    "보로노이": ["Voronoi", "VRN101099", "VRN110755"],
 }
 
+# 영문 법인명 끝의 법인 표기 (예: "Hugel, Inc.", "PharmaResearch Co., Ltd.", "HLB Co.,LTD.")
+_CORPORATE_SUFFIX_RE = re.compile(
+    r"[\s,]+(?:co\.?\s*,?\s*ltd\.?|inc\.?|corp(?:oration)?\.?|ltd\.?|limited|co\.?)\s*$",
+    re.IGNORECASE,
+)
 
-def aliases_for_company(company_name: str) -> list[str]:
+
+def aliases_for_company(company_name: str, english_name: str | None = None) -> list[str]:
+    """임상·특허 검색용 별칭.
+
+    english_name은 DART 기업개황(company.json)의 corp_name_eng로, 별칭 사전에 없는
+    회사도 영문명으로 검색되도록 법인 표기를 떼고 추가한다.
+    """
     aliases: list[str] = []
     normalized = company_name.strip()
     if normalized:
@@ -35,8 +48,26 @@ def aliases_for_company(company_name: str) -> list[str]:
         if key in normalized or normalized in key:
             aliases.extend(values)
 
+    english = clean_english_name(english_name)
+    if english:
+        aliases.append(english)
+
     aliases.extend(_generated_aliases(normalized))
     return _dedupe(aliases)
+
+
+def clean_english_name(english_name: str | None) -> str:
+    """'(주)', 'Co., Ltd.', 'Inc.' 같은 법인 표기를 뗀 영문 회사명."""
+    if not english_name:
+        return ""
+    cleaned = english_name.strip()
+    for token in ("주식회사", "(주)", "㈜"):
+        cleaned = cleaned.replace(token, "")
+    previous = None
+    while previous != cleaned:
+        previous = cleaned
+        cleaned = _CORPORATE_SUFFIX_RE.sub("", cleaned).strip(" ,.-")
+    return cleaned
 
 
 def _generated_aliases(company_name: str) -> list[str]:
