@@ -109,7 +109,7 @@ class FinancialAgent:
             runway_score = 1.0
         else:
             runway_score = 0.0
-            risk_factors.append(f"Cash Runway 위험 ({fd.cash_runway_months:.0f}개월)")
+            risk_factors.append(f"Cash Runway 위험 ({fd.cash_runway_months:.1f}개월)")
 
         base_score = cr_score + dr_score + opm_score + ocf_score + ca_score + rd_score + runway_score
 
