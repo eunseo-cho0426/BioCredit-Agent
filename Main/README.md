@@ -139,6 +139,8 @@ cd Main
 pip install -r requirements.txt
 cp .env.example .env      # 키 입력
 python app.py             # http://127.0.0.1:8000
+# 8000 포트가 사용 중이면 --port 8001로 실행
+python -m uvicorn app:app --port 8001   # http://127.0.0.1:8001
 ```
 
 1. 브라우저에서 대시보드 접속 → 우측 상단 **분석 시작** 클릭
